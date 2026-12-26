@@ -13,6 +13,10 @@
     "migrate": "node src/db/migrate.js",
     "seed": "node scripts/seed.js",
     "setup:pingflow": "node scripts/setup-pingflow.js",
+    "demo:race": "node scripts/demo-race.js",
+    "load:setup": "node load-tests/setup.js",
+    "load:run": "docker run --rm -v ./load-tests:/load-tests grafana/k6:0.54.0 run /load-tests/booking.js",
+    "load:verify": "node load-tests/verify.js",
     "test": "vitest run"
   },
   "license": "MIT",
