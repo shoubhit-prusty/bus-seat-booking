@@ -1,7 +1,9 @@
 import { config } from '../config.js';
 import { pool, transaction } from '../db/pool.js';
 import { AppError } from '../errors.js';
+import { announceChange, insertHold } from './seats.js';
 import { assertBookable, getJourney } from './trips.js';
+import { releaseExpiredHolds } from './waitlist.js';
 
 const BOOKING = `
   SELECT bookings.id, bookings.trip_id, bookings.seat_no, bookings.price_paise, bookings.hold_expires_at, bookings.created_at,
@@ -28,22 +30,9 @@ export async function listBookings(userId) {
   return rows;
 }
 
-// Tries to take a seat. Returns the booking id, or undefined if it's taken.
-// There is no "is it free?" check first: that is exactly where two people
-// could both be told yes. We insert, and the one_person_per_seat rule decides.
-export async function insertHold(client, { journey, userId, seatNo, minutes }) {
-  const { rows: [booking] } = await client.query(
-    `INSERT INTO bookings (trip_id, user_id, seat_no, from_position, to_position, price_paise, hold_expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, least(now() + $7 * interval '1 minute', $8))
-     ON CONFLICT DO NOTHING
-     RETURNING id`,
-    [journey.trip_id, userId, seatNo, journey.from_position, journey.to_position, journey.price_paise, minutes, journey.boards_at],
-  );
-  return booking?.id;
-}
-
 // Keeps a seat for a few minutes while the passenger pays.
 export async function holdSeat({ userId, tripId, from, to, seatNo }) {
+  await releaseExpiredHolds(tripId);
   const id = await transaction(async (client) => {
     // One hold at a time per person, so the limit below can't be dodged by
     // sending many requests together. Other people are not slowed down.
@@ -69,6 +58,7 @@ export async function holdSeat({ userId, tripId, from, to, seatNo }) {
 
     const newId = await insertHold(client, { journey, userId, seatNo, minutes: config.holdMinutes });
     if (!newId) throw new AppError(409, 'SEAT_TAKEN', 'Someone else just took this seat');
+    await announceChange(client, tripId);
     return newId;
   });
   return getBooking(id, userId);
