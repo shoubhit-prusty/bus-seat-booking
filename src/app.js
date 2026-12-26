@@ -1,5 +1,7 @@
+import { fileURLToPath } from 'node:url';
 import fastifyJwt from '@fastify/jwt';
 import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import Fastify from 'fastify';
@@ -37,6 +39,8 @@ export async function buildApp({ logger = false, loginsPerMinute = 10 } = {}) {
     },
   });
   await app.register(swaggerUi, { routePrefix: '/docs' });
+
+  await app.register(fastifyStatic, { root: fileURLToPath(new URL('../public', import.meta.url)) });
 
   app.decorate('requireLogin', async (request) => {
     try {
