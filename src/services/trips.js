@@ -1,6 +1,7 @@
 import { config } from '../config.js';
 import { pool } from '../db/pool.js';
 import { AppError } from '../errors.js';
+import { takenSeats } from './seats.js';
 
 // One passenger's journey on a trip: where they get on and off, when, and the
 // price. Every query below starts from this.
@@ -17,8 +18,6 @@ const JOURNEY = `
   JOIN route_stops start ON start.route_id = trips.route_id
   JOIN route_stops finish ON finish.route_id = trips.route_id AND finish.position > start.position`;
 
-const ACTIVE = "status IN ('held', 'confirmed')";
-
 export async function listCities() {
   const { rows } = await pool.query('SELECT DISTINCT city FROM route_stops ORDER BY city');
   return rows.map((row) => row.city);
@@ -29,7 +28,7 @@ export async function searchTrips({ from, to, date }) {
   const { rows } = await pool.query(
     `SELECT journey.*, seat_count - (
        SELECT count(DISTINCT seat_no)::int FROM bookings
-       WHERE bookings.trip_id = journey.trip_id AND ${ACTIVE}
+       WHERE bookings.trip_id = journey.trip_id AND status IN ('held', 'confirmed')
          AND segment && int4range(from_position, to_position)
      ) AS free_seats
      FROM (${JOURNEY}
@@ -57,16 +56,6 @@ export async function getJourney(client, { tripId, from, to }, { lock = false } 
 export function assertBookable(journey) {
   if (journey.status !== 'scheduled') throw new AppError(409, 'TRIP_CANCELLED', 'This trip was cancelled');
   if (journey.is_closed) throw new AppError(409, 'BOOKING_CLOSED', `Booking closes ${config.bookingClosesMinutes} minutes before boarding`);
-}
-
-// Seats somebody holds or has booked on any part of this journey.
-export async function takenSeats(client, journey) {
-  const { rows } = await client.query(
-    `SELECT DISTINCT seat_no FROM bookings
-     WHERE trip_id = $1 AND ${ACTIVE} AND segment && int4range($2, $3)`,
-    [journey.trip_id, journey.from_position, journey.to_position],
-  );
-  return new Set(rows.map((row) => row.seat_no));
 }
 
 export async function seatMap(query) {
