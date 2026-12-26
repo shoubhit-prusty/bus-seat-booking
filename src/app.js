@@ -6,6 +6,8 @@ import Fastify from 'fastify';
 import { config } from './config.js';
 import { pool } from './db/pool.js';
 import { AppError } from './errors.js';
+import { createLive } from './live.js';
+import adminRoutes from './routes/admin.js';
 import authRoutes from './routes/auth.js';
 import bookingRoutes from './routes/bookings.js';
 import tripRoutes from './routes/trips.js';
@@ -44,6 +46,11 @@ export async function buildApp({ logger = false, loginsPerMinute = 10 } = {}) {
     }
   });
 
+  // Open live connections would keep the server from closing, so end them first.
+  const live = createLive();
+  app.addHook('onReady', () => live.start());
+  app.addHook('preClose', () => live.stop());
+
   app.get('/health', { schema: { hide: true } }, async () => {
     await pool.query('SELECT 1');
     return { status: 'ok' };
@@ -51,8 +58,9 @@ export async function buildApp({ logger = false, loginsPerMinute = 10 } = {}) {
 
   await app.register(async (api) => {
     await api.register(authRoutes, { loginsPerMinute });
-    await api.register(tripRoutes);
+    await api.register(tripRoutes, { live });
     await api.register(bookingRoutes);
+    await api.register(adminRoutes);
   }, { prefix: '/api' });
 
   return app;
