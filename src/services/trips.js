@@ -29,7 +29,7 @@ export async function searchTrips({ from, to, date }) {
     `SELECT journey.*, seat_count - (
        SELECT count(DISTINCT seat_no)::int FROM bookings
        WHERE bookings.trip_id = journey.trip_id AND status IN ('held', 'confirmed')
-         AND segment && int4range(from_position, to_position)
+         AND segment && int4range(journey.from_position, journey.to_position)
      ) AS free_seats
      FROM (${JOURNEY}
        WHERE lower(start.city) = lower($1) AND lower(finish.city) = lower($2) AND trips.status = 'scheduled'
