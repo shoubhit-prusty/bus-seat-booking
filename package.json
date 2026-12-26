@@ -14,9 +14,11 @@
     "seed": "node scripts/seed.js",
     "setup:pingflow": "node scripts/setup-pingflow.js",
     "demo:race": "node scripts/demo-race.js",
-    "load:setup": "node load-tests/setup.js",
+    "bench:queries": "node scripts/bench-queries.js",
+    "load:setup": "node --env-file=load-tests/load.env load-tests/setup.js",
+    "load:server": "node --env-file=load-tests/load.env src/server.js",
     "load:run": "docker run --rm -v ./load-tests:/load-tests grafana/k6:0.54.0 run /load-tests/booking.js",
-    "load:verify": "node load-tests/verify.js",
+    "load:verify": "node --env-file=load-tests/load.env load-tests/verify.js",
     "test": "vitest run"
   },
   "license": "MIT",
