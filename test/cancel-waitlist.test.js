@@ -106,13 +106,16 @@ describe('waitlist', () => {
   });
 
   it('emails the person through PingFlow, and tries again after a failure', async () => {
+    // Other test files make offers too, so only this test's email is counted.
+    let myKey;
     const received = [];
     const server = createServer((request, response) => {
       let body = '';
       request.on('data', (part) => { body += part; });
       request.on('end', () => {
-        received.push({ key: request.headers['idempotency-key'], ...JSON.parse(body) });
-        response.writeHead(received.length === 1 ? 503 : 202).end('{}');
+        const key = request.headers['idempotency-key'];
+        if (key === myKey) received.push(JSON.parse(body));
+        response.writeHead(key === myKey && received.length === 1 ? 503 : 202).end('{}');
       });
     });
     await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
@@ -121,18 +124,18 @@ describe('waitlist', () => {
     const id = await buy(ravi, trip);
     const { body: entry } = await wait(sam, trip);
     await cancel(ravi, id);
-    // Only this test's email should be due.
-    await pool.query("UPDATE waitlist SET email_sent_at = now() WHERE status = 'offered' AND id <> $1", [entry.id]);
+    myKey = `bus-waitlist-${entry.id}`;
+    const makeDue = () => pool.query("UPDATE waitlist SET email_next_try = '2000-01-01' WHERE id = $1", [entry.id]);
+    await makeDue();
     Object.assign(config, { pingflowUrl: `http://127.0.0.1:${server.address().port}`, pingflowApiKey: 'test' });
     try {
       await sendWaitlistEmails();
       await sendWaitlistEmails(); // too soon: not due yet
       expect(received).toHaveLength(1);
-      await pool.query('UPDATE waitlist SET email_next_try = now() WHERE id = $1', [entry.id]);
+      await makeDue();
       await sendWaitlistEmails();
       await sendWaitlistEmails();
       expect(received).toHaveLength(2);
-      expect(received[1].key).toBe(received[0].key);
       expect(received[1]).toMatchObject({ template: 'waitlist_seat_ready', data: { seatNo: 1, busName: 'Test Bus' } });
     } finally {
       Object.assign(config, { pingflowUrl: '', pingflowApiKey: '' });
