@@ -51,7 +51,7 @@ export function createLive() {
         streams.delete(stream);
         if (!streams.size && watchers.get(tripId) === streams) watchers.delete(tripId);
       });
-      stream.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' });
+      stream.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'close', 'x-accel-buffering': 'no' });
       stream.write(': connected\n\n');
     },
     async stop() {
